@@ -5,11 +5,14 @@
  * 避免 5 MB / 10 MB 大响应在低速节点上超时或被限制。
  * 面板图标按速度变：<10 Mbps 乌龟，10-50 Mbps 兔子，>50 Mbps 闪电；
  * 图标颜色按延迟变：<150 ms 绿，150-300 ms 黄，>300 ms 红。
+ * 延迟连测 3 次取最小值：单次采样受冷启动和抖动影响大，
+ * ping 走 http 不走 https，避免 TLS 握手时间算进延迟。
  */
 
 const PACKET_BYTES = 3 * 1024 * 1024
 const DOWNLOAD_URL = 'https://speed.cloudflare.com/__down?bytes=' + PACKET_BYTES
-const PING_URL = 'https://cp.cloudflare.com/generate_204'
+const PING_URL = 'http://cp.cloudflare.com/generate_204'
+const PING_COUNT = 3
 const TIMEOUT = 60
 
 function get(url, timeout) {
@@ -62,7 +65,18 @@ function latencyColor(ms) {
   }
 
   try {
-    const ping = await get(PING_URL, 15)
+    const pings = []
+    for (let i = 0; i < PING_COUNT; i++) {
+      try {
+        const ping = await get(PING_URL, 15)
+        pings.push(ping.elapsed)
+      } catch (e) {
+        // 单次 ping 失败不影响整体，取剩下几次的最小值
+      }
+    }
+    if (!pings.length) throw new Error('延迟测试失败')
+    const pingMs = Math.min.apply(null, pings)
+
     const download = await get(DOWNLOAD_URL, TIMEOUT)
     const valueMbps = mbps(PACKET_BYTES, download.elapsed)
     const valueKBs = kbPerSecond(PACKET_BYTES, download.elapsed)
@@ -71,14 +85,14 @@ function latencyColor(ms) {
     panel.content = [
       '测速文件  3 MB',
       '下载速度  ' + valueMbps.toFixed(2) + ' Mbps（' + valueKBs.toFixed(0) + ' KB/s）',
-      '延迟      ' + ping.elapsed + ' ms',
+      '延迟      ' + pingMs + ' ms',
       '耗时      ' + (download.elapsed / 1000).toFixed(2) + ' 秒',
       '',
       '测速源    Cloudflare',
       '仅下载，不上传数据'
     ].join('\n')
     panel.icon = speedIcon(valueMbps)
-    panel['icon-color'] = latencyColor(ping.elapsed)
+    panel['icon-color'] = latencyColor(pingMs)
   } catch (e) {
     panel.title = '节点网速 · 失败'
     panel['icon-color'] = '#FF453A'
