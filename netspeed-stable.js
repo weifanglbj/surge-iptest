@@ -3,6 +3,8 @@
  *
  * Surge $httpClient 不支持流式读取，因此使用一次 3 MB 完整响应测速，
  * 避免 5 MB / 10 MB 大响应在低速节点上超时或被限制。
+ * 面板图标按速度变：<10 Mbps 乌龟，10-50 Mbps 兔子，>50 Mbps 闪电；
+ * 图标颜色按延迟变：<150 ms 绿，150-300 ms 黄，>300 ms 红。
  */
 
 const PACKET_BYTES = 3 * 1024 * 1024
@@ -39,9 +41,15 @@ function kbPerSecond(bytes, milliseconds) {
   return bytes / milliseconds
 }
 
-function speedColor(value) {
-  if (value >= 50) return '#30D158'
-  if (value >= 10) return '#FF9F0A'
+function speedIcon(value) {
+  if (value >= 50) return 'bolt'
+  if (value >= 10) return 'hare'
+  return 'tortoise'
+}
+
+function latencyColor(ms) {
+  if (ms < 150) return '#30D158'
+  if (ms < 300) return '#FF9F0A'
   return '#FF453A'
 }
 
@@ -69,7 +77,8 @@ function speedColor(value) {
       '测速源    Cloudflare',
       '仅下载，不上传数据'
     ].join('\n')
-    panel['icon-color'] = speedColor(valueMbps)
+    panel.icon = speedIcon(valueMbps)
+    panel['icon-color'] = latencyColor(ping.elapsed)
   } catch (e) {
     panel.title = '节点网速 · 失败'
     panel['icon-color'] = '#FF453A'
