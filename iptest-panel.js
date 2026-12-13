@@ -101,6 +101,16 @@ function grade(risk) {
     }
 
     const ip = d.ip || '未知'
+    // 缓存: 同一出口 IP 10 分钟内不重复查三家接口, 防限流
+    try {
+      const cached = JSON.parse($persistentStore.read('iptest-cache') || 'null')
+      if (cached && cached.ip === ip && Date.now() - cached.time < 10 * 60 * 1000) {
+        panel.title = cached.title
+        panel.content = cached.content
+        panel['icon-color'] = cached.color
+        return
+      }
+    } catch (e) {}
     const version = d.ipVersion ? 'IPv' + d.ipVersion : ''
     const geo = d.geo || d
     const country = geo.country || geo.country_code || '未知'
@@ -176,8 +186,11 @@ function grade(risk) {
     ]
     if (latency) lines.push(row('延迟', latency))
     // 最后加测试源, 两家都写上
-    lines.push(row('测试源', 'iptest.us/ippure'))
+    lines.push(row('测试源', 'iptest.us/ippure · 仅供参考'))
     panel.content = lines.join('\n')
+    try {
+      $persistentStore.write(JSON.stringify({ ip: ip, time: Date.now(), title: panel.title, content: panel.content, color: panel['icon-color'] }), 'iptest-cache')
+    } catch (e) {}
   } catch (e) {
     panel.title = 'IP 纯净度 · 检测失败'
     panel.content = 'iptest.us 请求失败\n请切换节点后点面板刷新\n限流 50 次/分钟, 别连续狂点'
