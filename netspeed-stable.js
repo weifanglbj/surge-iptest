@@ -13,9 +13,9 @@ const PACKET_BYTES = 3 * 1024 * 1024
 const DOWNLOAD_URL = 'https://speed.cloudflare.com/__down?bytes=' + PACKET_BYTES
 const PING_URL = 'http://cp.cloudflare.com/generate_204'
 const PING_COUNT = 3
-const TIMEOUT = 60
+const TIMEOUT = 60 // 下载超时(秒); 模块 timeout=75 覆盖 ping+下载总时长
 
-function get(url, timeout) {
+function get(url, timeout, expectedStatus) {
   return new Promise(function (resolve, reject) {
     const started = Date.now()
     $httpClient.get({
@@ -30,6 +30,9 @@ function get(url, timeout) {
       if (error) return reject(new Error('请求超时或网络错误'))
       if (!response || response.status < 200 || response.status >= 400) {
         return reject(new Error('HTTP ' + (response && response.status)))
+      }
+        if (expectedStatus && response.status !== expectedStatus) {
+          return reject(new Error('HTTP ' + response.status + ', 期望 ' + expectedStatus))
       }
       resolve({ elapsed: elapsed, data: data || '' })
     })
@@ -68,7 +71,7 @@ function latencyColor(ms) {
     const pings = []
     for (let i = 0; i < PING_COUNT; i++) {
       try {
-        const ping = await get(PING_URL, 15)
+        const ping = await get(PING_URL, 15, 204)
         pings.push(ping.elapsed)
       } catch (e) {
         // 单次 ping 失败不影响整体，取剩下几次的最小值
@@ -78,6 +81,9 @@ function latencyColor(ms) {
     const pingMs = Math.min.apply(null, pings)
 
     const download = await get(DOWNLOAD_URL, TIMEOUT)
+    if (!download.data || download.data.length < PACKET_BYTES * 0.9) {
+      throw new Error('测速数据不完整, 结果不可信')
+    }
     const valueMbps = mbps(PACKET_BYTES, download.elapsed)
     const valueKBs = kbPerSecond(PACKET_BYTES, download.elapsed)
 
