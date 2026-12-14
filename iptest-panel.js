@@ -70,16 +70,16 @@ function flag(code) {
     const version = (xb && xb.ipVersion) || (iptest && iptest.ipVersion) || (iptestIp && iptestIp.ipVersion)
     const lines = [
       row(version === 6 || version === '6' ? 'IPv6' : 'IPv4', displayIp),
-      row('纯净度', 'XB ' + xbRisk + ' · IP综合 ' + composite),
-      row('欺诈值', 'IP ' + fraud + ' (Scamalytics)'),
-      row('属性', 'XB ' + xbType + ' · IP ' + iptType),
-      row('ASN', 'XB ' + (xbAsn || '—') + (iptAsn ? ' · IP ' + iptAsn : '')),
-      row('位置', sameIp ? (xbPlace || iptPlace || '未返回') : 'XB ' + (xbPlace || '未返回') + ' · IP ' + (iptPlace || '未返回')),
-      row('运营商', 'XB ' + (xbOrg || '—') + (iptOrg ? ' · IP ' + iptOrg : '')),
+      row('纯净度', xbRisk + '（xb） ' + composite + '（IP综合）'),
+      row('欺诈值', '未提供（xb） ' + fraud + '（IP / Scamalytics）'),
+      row('属性', (xbType || '未返回') + '（xb） ' + (iptType || '未返回') + '（IP）'),
+      row('ASN', (xbAsn || '未返回') + '（xb） ' + (iptAsn || '未返回') + '（IP）'),
+      row('位置', (xbPlace || '未返回') + '（xb） ' + (iptPlace || '未返回') + '（IP）'),
+      row('运营商', (xbOrg || '未返回') + '（xb） ' + (iptOrg || '未返回') + '（IP）'),
     ]
-    if (markers.length) lines.push(row('标记', markers.join(' · ')))
+    if (markers.length) lines.push(row('标记', markers.join(' · ') + '（IP）'))
     if (xbIp && iptIp && !sameIp) lines.splice(1, 0, row('出口IP', '两站不同，请核对分流'))
-    lines.push(row('测试源', 'XBuding / IPTest · 分数不混算'))
+    lines.push(row('测试源', 'XBuding / IPTest'))
     panel.title = xb && iptest ? 'IP 双源检测' : 'IP 双源检测 · 部分结果'
     panel.content = lines.join('\n')
     panel['icon-color'] = xb && iptest ? '#22C55E' : '#EAB308'
