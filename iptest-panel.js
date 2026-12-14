@@ -71,7 +71,7 @@ function flag(code) {
     const lines = [
       row(version === 6 || version === '6' ? 'IPv6' : 'IPv4', displayIp),
       row('纯净度', xbRisk + '（xb） ' + composite + '（IP综合）'),
-      row('欺诈值', '未提供（xb） ' + fraud + '（IP / Scamalytics）'),
+      row('欺诈值', fraud + '（IP / Scamalytics）'),
       row('属性', (xbType || '未返回') + '（xb） ' + (iptType || '未返回') + '（IP）'),
       row('ASN', (xbAsn || '未返回') + '（xb） ' + (iptAsn || '未返回') + '（IP）'),
       row('位置', (xbPlace || '未返回') + '（xb） ' + (iptPlace || '未返回') + '（IP）'),
