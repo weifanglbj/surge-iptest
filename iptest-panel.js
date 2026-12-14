@@ -11,22 +11,7 @@
  *      IPv6 出口不给分, 有关的 (ippure) 一段整个省略. 面板请求走当前节点,
  *      所以拿到的是节点出口 IP 的分. 标题的综合风险不动, 仍是 iplogs + FFraud 的平均值.
  * 主 IP/归属信息由 XBuding 提供, 失败时回退到 IPTest 开放 GeoIP API.
- * IPTest 节点检测 · Surge 面板脚本 v7 草稿 — 只修 v6 被用户指出的两处错标, 纯净度打分逻辑与 v5/v6 完全一致, 未改动
- * 修 1) 位置: iptest.us 的 geo 库会把个别 IP 的城市标错 (如 187.54.52.230 标成 Tokyo, 实际是香港),
- *        改为优先用 iplogs 的 ip_info 国家/城市, iplogs 与 FFraud 都认同香港, API 查询只作后备.
- * 修 2) 属性: iplogs 同时给出 type=residential 与 is_hosting=true (机房段内、住宅型注册),
- *        v6 拼成“家庭宽带 · 机房段”容易误导. v7 有 is_hosting 时先写“机房段”, 住宅型只作补充.
- * IPTest 节点检测 · Surge 面板脚本 v6 — 参考“IP 纯净度”面板的两列对齐排版
- * 标题: IP 纯净度 · 风险% 等级, 内容左列标签、右列值, 最后一行测试来源
- * Surge 面板只能显示纯文本, 对齐靠空格补位, 不是网页表格, 只能做到近似.
- * 数据来源, 全部免 Key、免注册:
- *   1) https://ip.xbuding.com/api/ip?format=json — 出口 IP 与多源风险信息
- *   2) https://iptest.us/api/geoip — XBuding 失败时备用出口归属信息
- *   3) https://iplogs.com/v1/check/{ip} — verdict、score 0-1、is_vpn/is_proxy/is_tor/is_hosting
- *   4) https://api.ffraud.com/public/ip/{ip} — fraud_score、risk、代理与滥用信息
- *   5) https://my.ippure.com/v1/info — fraudScore、isResidential、isBroadcast
- * 综合风险 = iplogs 分数与 FFraud 欺诈分的平均值, 越低越干净.
- * 分级: 0-14 极度纯净, 15-31 很纯净, 32-47 比较干净, 48-65 一般, 66-84 较脏, 85-100 很脏
+ * IPTest 节点检测 · Surge 面板脚本 v7/v6 历史说明略.
  */
 
 const API_IP = 'https://ip.xbuding.com/api/ip?format=json'
@@ -39,37 +24,17 @@ function get(url) {
       function (error, response, data) {
         if (error) return reject(error)
         if (!response || response.status !== 200) return reject(new Error('HTTP ' + (response && response.status)))
-        try {
-          resolve(JSON.parse(data))
-        } catch (e) {
-          reject(e)
-        }
+        try { resolve(JSON.parse(data)) } catch (e) { reject(e) }
       }
     )
   })
 }
-
-function getOptional(url) {
-  return get(url).catch(function () { return null })
-}
-
+function getOptional(url) { return get(url).catch(function () { return null }) }
 function dedupe(parts) {
   const seen = {}
-  return parts.filter(function (p) {
-    if (!p || seen[p]) return false
-    seen[p] = true
-    return true
-  })
+  return parts.filter(function (p) { if (!p || seen[p]) return false; seen[p] = true; return true })
 }
-
-// 左列标签补到 4 个字符宽, 再空两格放值, 尽量对齐成两列
-function row(label, value) {
-  let l = label
-  while (l.length < 4) l += ' '
-  return l + '  ' + value
-}
-
-// 风险 0-100 -> 等级、图标颜色
+function row(label, value) { let l = label; while (l.length < 4) l += ' '; return l + '  ' + value }
 function grade(risk) {
   if (risk <= 14) return { label: '极度纯净', color: '#22C55E' }
   if (risk <= 31) return { label: '很纯净', color: '#22C55E' }
@@ -78,57 +43,35 @@ function grade(risk) {
   if (risk <= 84) return { label: '较脏', color: '#F97316' }
   return { label: '很脏', color: '#EF4444' }
 }
-
 ;(async () => {
-  const panel = {
-    title: 'IP 纯净度',
-    content: '请刷新面板',
-    icon: 'shield',
-    'icon-color': '#22C55E',
-  }
-
+  const panel = { title: 'IP 纯净度', content: '请刷新面板', icon: 'shield', 'icon-color': '#22C55E' }
   try {
     let d
     try {
       d = await get(API_IP)
       if (!d || d.ok === false || !d.ip && !(d.report && d.report.ip)) throw new Error('Invalid XBuding response')
-    } catch (e) {
-      d = await get(API_GEOIP)
-    }
+    } catch (e) { d = await get(API_GEOIP) }
 
-    // XBuding 返回 { ok, report: { ip, countryName, ... } }；
-    // IPTest /api/geoip 返回扁平结构, 统一映射到下方展示字段.
+    // XBuding uses {ok,report:{...}}; IPTest GeoIP uses a flat response.
     const source = d.report || d
     const countryCode = source.countryCode || source.country_code
     d = {
-      ip: source.ip,
-      ipVersion: source.ipVersion,
+      ip: source.ip, ipVersion: source.ipVersion,
       geo: {
-        country: source.countryName || source.country,
-        country_code: countryCode,
+        country: source.countryName || source.country, country_code: countryCode,
         flagEmoji: countryCode ? String.fromCodePoint.apply(null, countryCode.toUpperCase().split('').map(function (c) { return 127397 + c.charCodeAt(0) })) : (source.flagEmoji || source.emoji),
-        region: source.region,
-        city: source.city,
-        timezone: source.timezone,
+        region: source.region, city: source.city, timezone: source.timezone,
       },
-      network: {
-        asn: source.asn ? String(source.asn).replace(/^AS/i, '') : undefined,
-        org: source.org,
-        isp: source.isp,
-      },
+      network: { asn: source.asn ? String(source.asn).replace(/^AS/i, '') : undefined, org: source.org || source.organization, isp: source.isp },
       asn_organization: source.asn_organization,
-      organization: source.org || source.isp,
+      organization: source.org || source.isp || source.organization,
       latencyMs: source.latencyMs,
     }
     const ip = d.ip || '未知'
-    // 缓存: 同一出口 IP 10 分钟内不重复查三家接口, 防限流
     try {
       const cached = JSON.parse($persistentStore.read('iptest-cache') || 'null')
       if (cached && cached.ip === ip && Date.now() - cached.time < 10 * 60 * 1000) {
-        panel.title = cached.title
-        panel.content = cached.content
-        panel['icon-color'] = cached.color
-        return
+        panel.title = cached.title; panel.content = cached.content; panel['icon-color'] = cached.color; return
       }
     } catch (e) {}
     const version = d.ipVersion ? 'IPv' + d.ipVersion : ''
@@ -141,33 +84,24 @@ function grade(risk) {
     const asnNum = net.asn ? 'AS' + net.asn : (d.asn_organization || '未知')
     const latency = typeof d.latencyMs === 'number' ? d.latencyMs + 'ms' : ''
 
-    // 纯净度: 三个免费接口并行查, 互相印证
     const purity = await Promise.all([
       getOptional('https://iplogs.com/v1/check/' + encodeURIComponent(ip)),
       getOptional('https://api.ffraud.com/public/ip/' + encodeURIComponent(ip)),
       getOptional('https://my.ippure.com/v1/info'),
     ])
-    const logs = purity[0]
-    const fraud = purity[1]
-    const ippure = purity[2]
-
+    const logs = purity[0], fraud = purity[1], ippure = purity[2]
     const scores = []
     if (logs && typeof logs.score === 'number') scores.push(Math.round(logs.score * 100))
     if (fraud && typeof fraud.fraud_score === 'number') scores.push(fraud.fraud_score)
     const risk = scores.length ? Math.round(scores.reduce(function (a, b) { return a + b }, 0) / scores.length) : null
     const g = risk === null ? { label: '未查到', color: '#0EA5E9' } : grade(risk)
-
     const logsGeo = (logs && logs.ip_info) || null
-    const logsPlace = logsGeo && logsGeo.country
-      ? dedupe([logsGeo.country, logsGeo.city || '']).join(' ')
-      : place
+    const logsPlace = logsGeo && logsGeo.country ? dedupe([logsGeo.country, logsGeo.city || '']).join(' ') : place
     const tags = []
     const netType = (logs && logs.ip_info && logs.ip_info.type) || ''
     const isResidential = netType === 'residential' || (fraud && fraud.connection_type === 'Residential')
-    if (logs && logs.is_hosting) {
-      tags.push('机房段')
-      if (isResidential) tags.push('住宅型')
-    } else if (isResidential) tags.push('家庭宽带')
+    if (logs && logs.is_hosting) { tags.push('机房段'); if (isResidential) tags.push('住宅型') }
+    else if (isResidential) tags.push('家庭宽带')
     else if (netType === 'datacenter') tags.push('机房')
     if (logs && logs.is_vpn) tags.push('VPN')
     if (logs && logs.is_proxy) tags.push('代理')
@@ -199,13 +133,9 @@ function grade(risk) {
     if (latency) lines.push(row('延迟', latency))
     lines.push(row('测试源', 'ip.xbuding.com/iptest.us · 仅供参考'))
     panel.content = lines.join('\n')
-    try {
-      $persistentStore.write(JSON.stringify({ ip: ip, time: Date.now(), title: panel.title, content: panel.content, color: panel['icon-color'] }), 'iptest-cache')
-    } catch (e) {}
+    try { $persistentStore.write(JSON.stringify({ ip: ip, time: Date.now(), title: panel.title, content: panel.content, color: panel['icon-color'] }), 'iptest-cache') } catch (e) {}
   } catch (e) {
     panel.title = 'IP 纯净度 · 检测失败'
     panel.content = 'XBuding / IPTest 请求失败\n请切换节点后点面板刷新\n稍后重试, 避免连续刷新'
-  } finally {
-    $done(panel)
-  }
+  } finally { $done(panel) }
 })()
