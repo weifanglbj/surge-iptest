@@ -12,7 +12,7 @@ const API_IPTEST_GEOIP = 'https://iptest.us/api/geoip/'
 
 function request(url) {
   return new Promise((resolve, reject) => {
-    const opts = { url: url, timeout: 9, headers: { 'User-Agent': 'Surge IPTest Panel', Accept: 'application/json' } }
+    const opts = { url: url, timeout: 14, headers: { 'User-Agent': 'Surge IPTest Panel', Accept: 'application/json' } }
     $httpClient.get(opts, function (error, response, data) {
       if (error) return reject(new Error(String(error).slice(0, 40)))
       if (!response || response.status < 200 || response.status >= 300) return reject(new Error('HTTP ' + (response && response.status)))
