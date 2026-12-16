@@ -21,6 +21,17 @@ function request(url) {
   })
 }
 
+function postJson(url, body) {
+  return new Promise((resolve, reject) => {
+    const opts = { url: url, timeout: 14, headers: { 'User-Agent': 'Surge IPTest Panel', Accept: 'application/json', 'Content-Type': 'application/json' }, body: JSON.stringify(body) }
+    $httpClient.post(opts, function (error, response, data) {
+      if (error) return reject(new Error(String(error).slice(0, 40)))
+      if (!response || response.status < 200 || response.status >= 300) return reject(new Error('HTTP ' + (response && response.status)))
+      try { resolve(JSON.parse(data)) } catch (e) { reject(new Error('返回非JSON')) }
+    })
+  })
+}
+
 function attempt(fn) {
   return fn().then(
     function (v) { return { ok: true, value: v } },
@@ -53,7 +64,7 @@ function uniq(parts) {
     ])
 
     const xb = first[0].ok ? (first[0].value.report || first[0].value) : null
-    const iptest = first[1].ok ? first[1].value : null
+    let iptest = first[1].ok ? first[1].value : null
     const iptestIp = first[2].ok ? first[2].value : null
     const iptError = first[1].ok ? '' : first[1].error
 
@@ -69,6 +80,13 @@ function uniq(parts) {
       if (g.ok) geoip = g.value
     }
 
+    const scoreMissing = !iptest || typeof iptest.composite !== 'number' || !(iptest.risk && typeof iptest.risk.score === 'number')
+    if (iptIp && scoreMissing) {
+      const p = await attempt(function () { return postJson(API_IPTEST_LOOKUP, { checkyourip: iptIp }) })
+      if (p.ok && p.value && (typeof p.value.composite === 'number' || (p.value.risk && typeof p.value.risk.score === 'number'))) {
+        iptest = Object.assign({}, iptest || {}, p.value)
+      }
+    }
     const miss = iptError ? '未返回(' + iptError + ')' : '未返回(源站无此项)'
     const xbRisk = xb && typeof xb.riskScore === 'number' ? xb.riskScore + '% ' + (xb.riskLevel || '') : (first[0].ok ? '未返回(源站无此项)' : '未返回(' + first[0].error + ')')
     const composite = iptest && typeof iptest.composite === 'number' ? iptest.composite + '%' : miss
