@@ -1,12 +1,12 @@
 /*
  * Surge 稳定版节点网速面板 v2
- * 延迟：Google generate_204 连测 3 次取最小（cp.cloudflare.com 已 403 弃用）。
+ * 延迟：Cloudflare 测速站连测 3 次取最小，与下载同源。
  * 下载：Cloudflare 3MB 主源，失败自动切 CacheFly 1MB 备用源；
  * 失败写明真实原因，不再只报“请求超时”。
  * 图标按速度：<10 Mbps 乌龟，10-50 兔子，>50 闪电；颜色按延迟。
  */
 
-const PING_URL = 'http://www.gstatic.com/generate_204'
+const PING_URL = 'https://speed.cloudflare.com/__down?bytes=0'
 const PING_COUNT = 3
 const SOURCES = [
   { name: 'Cloudflare', url: 'https://speed.cloudflare.com/__down?bytes=3145728', bytes: 3145728, timeout: 45 },
@@ -52,7 +52,7 @@ function latencyColor(ms) {
     const pings = []
     for (let i = 0; i < PING_COUNT; i++) {
       try {
-        const ping = await get(PING_URL, 10, 204)
+        const ping = await get(PING_URL, 10, 200)
         pings.push(ping.elapsed)
       } catch (e) {}
     }
