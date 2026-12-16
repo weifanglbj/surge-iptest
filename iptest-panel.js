@@ -82,9 +82,11 @@ function uniq(parts) {
 
     const scoreMissing = !iptest || typeof iptest.composite !== 'number' || !(iptest.risk && typeof iptest.risk.score === 'number')
     if (iptIp && scoreMissing) {
-      const p = await attempt(function () { return postJson(API_IPTEST_LOOKUP, { checkyourip: iptIp }) })
-      if (p.ok && p.value && (typeof p.value.composite === 'number' || (p.value.risk && typeof p.value.risk.score === 'number'))) {
-        iptest = Object.assign({}, iptest || {}, p.value)
+      const p = await attempt(function () { return postJson('https://iptest.us/api/enrich', { ip: iptIp, cc: '', proxy: '0', hosting: '0', tor: '0', relay: '0' }) })
+      if (p.ok && p.value && (typeof p.value.composite === 'number' || typeof p.value.score === 'number')) {
+        iptest = Object.assign({}, iptest || {})
+        if (typeof p.value.composite === 'number') iptest.composite = p.value.composite
+        if (typeof p.value.score === 'number') iptest.risk = Object.assign({}, iptest.risk || {}, { score: p.value.score })
       }
     }
     const miss = iptError ? '未返回(' + iptError + ')' : '未返回(源站无此项)'
